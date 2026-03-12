@@ -1,0 +1,251 @@
+import React, { useState } from 'react';
+import { 
+  Calendar, 
+  Clock, 
+  MapPin, 
+  MessageCircle, 
+  Lock, 
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight
+} from 'lucide-react';
+import { 
+  PieChart, 
+  Pie, 
+  Cell, 
+  ResponsiveContainer, 
+  Tooltip, 
+  Legend 
+} from 'recharts';
+
+// --- MOCK DATA (Simulating the Database Response) ---
+const MOCK_PLAYER_DATA = {
+  firstName: "Alex",
+  lastName: "Rivera",
+  vibeStatus: "Warning", // Active, Warning, Capped Out
+  attendanceStats: [
+    { name: 'Attended', value: 12, color: '#22c55e' },   // Green
+    { name: 'Tardy', value: 2, color: '#eab308' },      // Yellow
+    { name: 'Excused', value: 1, color: '#f97316' },    // Orange
+    { name: 'Unexcused', value: 2, color: '#ef4444' },  // Red (Max 3)
+    { name: 'Capped Out', value: 0, color: '#0f172a' }, // Black
+  ],
+  rules: {
+    unexcusedLimit: 3,
+    maxGamesOff: 5
+  }
+};
+
+const MOCK_NEXT_EVENT = {
+  id: "evt-101",
+  title: "Championship Semi-Final",
+  date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), // 24 hours from now (Triggers Lockout)
+  location: "Main Gymnasium",
+  type: "Game",
+  playerStatus: "Pending", // Pending, Attended, Tardy, Excused, Unexcused
+  isLocked: true // Locked because < 36 hours
+};
+
+const MOCK_UPCOMING_EVENTS = [
+  { id: "evt-102", title: "Team Practice", date: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString(), type: "Practice", status: "Going" },
+  { id: "evt-103", title: "Finals", date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), type: "Game", status: "Pending" },
+];
+
+export default function App() {
+  const [nextEvent, setNextEvent] = useState(MOCK_NEXT_EVENT);
+  
+  // Helper to format dates
+  const formatDate = (isoString) => {
+    const date = new Date(isoString);
+    return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  };
+
+  // Calculate total unexcused to show warnings
+  const unexcusedCount = MOCK_PLAYER_DATA.attendanceStats.find(s => s.name === 'Unexcused')?.value || 0;
+  const isNearCap = unexcusedCount >= MOCK_PLAYER_DATA.rules.unexcusedLimit - 1;
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-8 font-sans text-slate-800">
+      <div className="max-w-5xl mx-auto space-y-6">
+        
+        {/* HEADER */}
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+          <div>
+            <h1 className="text-2xl font-bold">Welcome back, {MOCK_PLAYER_DATA.firstName}</h1>
+            <p className="text-slate-500">Here is your current season Vibe Check.</p>
+          </div>
+          
+          <div className={`px-4 py-2 rounded-full font-semibold border flex items-center gap-2 ${
+            MOCK_PLAYER_DATA.vibeStatus === 'Warning' ? 'bg-orange-50 text-orange-700 border-orange-200' : 
+            MOCK_PLAYER_DATA.vibeStatus === 'Capped Out' ? 'bg-slate-900 text-white border-slate-900' : 
+            'bg-green-50 text-green-700 border-green-200'
+          }`}>
+            {MOCK_PLAYER_DATA.vibeStatus === 'Warning' && <AlertTriangle size={18} />}
+            Status: {MOCK_PLAYER_DATA.vibeStatus}
+          </div>
+        </header>
+
+        {/* MAIN DASHBOARD GRID */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          
+          {/* LEFT COLUMN: Vibe Chart & Stats */}
+          <div className="lg:col-span-1 space-y-6">
+            
+            {/* The Vibe Chart Card */}
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+              <h2 className="text-lg font-bold mb-4">Season Attendance</h2>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={MOCK_PLAYER_DATA.attendanceStats.filter(s => s.value > 0)}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={80}
+                      paddingAngle={5}
+                      dataKey="value"
+                      stroke="none"
+                    >
+                      {MOCK_PLAYER_DATA.attendanceStats.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip 
+                      contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              
+              {/* Custom Legend */}
+              <div className="grid grid-cols-2 gap-2 text-sm mt-4">
+                {MOCK_PLAYER_DATA.attendanceStats.map((stat) => (
+                  <div key={stat.name} className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: stat.color }} />
+                    <span className="text-slate-600">{stat.name} ({stat.value})</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Accountability Widget */}
+            {isNearCap && (
+              <div className="bg-red-50 rounded-2xl p-5 border border-red-100 flex items-start gap-3">
+                <AlertTriangle className="text-red-500 shrink-0 mt-0.5" size={20} />
+                <div>
+                  <h3 className="font-bold text-red-800">Accountability Warning</h3>
+                  <p className="text-sm text-red-600 mt-1">
+                    You have <strong>{unexcusedCount}/{MOCK_PLAYER_DATA.rules.unexcusedLimit}</strong> unexcused absences. One more will result in a Capped Out status.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN: Next Event & Schedule */}
+          <div className="lg:col-span-2 space-y-6">
+            
+            {/* NEXT GAME CARD (Highlighting the 36-hour rule) */}
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 relative overflow-hidden">
+              {nextEvent.isLocked && (
+                <div className="absolute top-0 left-0 w-full h-1 bg-red-500" />
+              )}
+              
+              <div className="flex justify-between items-start mb-6">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-1 rounded-md">Next Up</span>
+                  <h2 className="text-2xl font-bold mt-2">{nextEvent.title}</h2>
+                </div>
+                <div className={`px-3 py-1 rounded-md text-sm font-medium ${
+                  nextEvent.playerStatus === 'Pending' ? 'bg-slate-100 text-slate-600' :
+                  nextEvent.playerStatus === 'Going' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                }`}>
+                  {nextEvent.playerStatus}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                <div className="flex items-center gap-3 text-slate-600">
+                  <div className="p-2 bg-slate-50 rounded-lg"><Clock size={18} /></div>
+                  <div>
+                    <p className="text-xs text-slate-400 font-medium">WHEN</p>
+                    <p className="font-medium text-slate-800">{formatDate(nextEvent.date)}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 text-slate-600">
+                  <div className="p-2 bg-slate-50 rounded-lg"><MapPin size={18} /></div>
+                  <div>
+                    <p className="text-xs text-slate-400 font-medium">WHERE</p>
+                    <p className="font-medium text-slate-800">{nextEvent.location}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 36-HOUR LOCKOUT UI */}
+              {nextEvent.isLocked ? (
+                <div className="bg-slate-50 rounded-xl p-4 border border-slate-200">
+                  <div className="flex items-center gap-2 text-slate-700 font-semibold mb-2">
+                    <Lock size={18} className="text-slate-500" />
+                    Roster Locked (Inside 36 Hours)
+                  </div>
+                  <p className="text-sm text-slate-500 mb-4">
+                    Availability changes and standard messaging are disabled. If this is an emergency, you can send a Late Notice to the Heads.
+                  </p>
+                  <div className="flex gap-3">
+                    <button disabled className="flex-1 bg-slate-200 text-slate-400 py-2.5 rounded-lg font-medium cursor-not-allowed transition-colors">
+                      Update Status
+                    </button>
+                    <button className="flex-1 bg-red-50 text-red-600 border border-red-200 py-2.5 rounded-lg font-medium hover:bg-red-100 transition-colors flex items-center justify-center gap-2">
+                      <MessageCircle size={18} />
+                      Send Late Notice
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-3">
+                  <button className="flex-1 bg-slate-900 text-white py-2.5 rounded-lg font-medium hover:bg-slate-800 transition-colors">
+                    I'm Going
+                  </button>
+                  <button className="flex-1 bg-white border border-slate-200 text-slate-700 py-2.5 rounded-lg font-medium hover:bg-slate-50 transition-colors">
+                    Can't Make It
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* UPCOMING SCHEDULE */}
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+              <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
+                <Calendar size={20} className="text-slate-400" />
+                Upcoming Schedule
+              </h2>
+              <div className="space-y-3">
+                {MOCK_UPCOMING_EVENTS.map(evt => (
+                  <div key={evt.id} className="flex items-center justify-between p-3 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer border border-transparent hover:border-slate-100">
+                    <div className="flex items-center gap-4">
+                      <div className="bg-slate-100 text-slate-600 text-xs font-bold uppercase w-12 h-12 rounded-lg flex items-center justify-center text-center leading-tight">
+                        {new Date(evt.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      </div>
+                      <div>
+                        <h4 className="font-semibold text-slate-800">{evt.title}</h4>
+                        <p className="text-sm text-slate-500">{evt.type} • {new Date(evt.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className={`text-sm font-medium ${evt.status === 'Going' ? 'text-green-600' : 'text-slate-400'}`}>
+                        {evt.status}
+                      </span>
+                      <ChevronRight size={18} className="text-slate-400" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
